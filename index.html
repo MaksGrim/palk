@@ -430,6 +430,22 @@
     color: #0f766e;
     font-variant-numeric: tabular-nums;
   }
+  .th-sort-btn {
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 0 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .th-sort-btn:hover {
+    text-decoration: underline;
+  }
+
   @media print {
     header, .card:not(#payslipCard), .modal-backdrop { display: none !important; }
     body { background: #fff; }
@@ -668,7 +684,7 @@
             <th>#</th>
             <th>Тип</th>
             <th>Направление</th>
-            <th>Явка</th>
+            <th><button type="button" class="th-sort-btn" onclick="toggleArrivalSort()" title="Упорядочить по графе Явка">Явка <span id="arrivalSortArrow">↑</span></button></th>
             <th>Конец</th>
             <th class="num">Раб. ч</th>
             <th class="num">Ночные ч</th>
@@ -1289,7 +1305,36 @@ function fmtDt(ms) {
   return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
 }
 
+
+let arrivalSortOrder = "asc"; // "asc" = earlier first, "desc" = later first
+
+function getOrderedShifts(mData) {
+  const list = Array.isArray(mData.shifts) ? mData.shifts.slice() : [];
+  const dir = arrivalSortOrder === "desc" ? -1 : 1;
+  return list.sort((a, b) => {
+    const diff = ((a.startMs || 0) - (b.startMs || 0)) * dir;
+    if (diff !== 0) return diff;
+    return ((a.endMs || 0) - (b.endMs || 0)) * dir;
+  });
+}
+
+function updateSortButtonsUI() {
+  const arrowEl = document.getElementById("arrivalSortArrow");
+  if (arrowEl) arrowEl.textContent = arrivalSortOrder === "asc" ? "↑" : "↓";
+}
+
+function setArrivalSort(order) {
+  arrivalSortOrder = order === "desc" ? "desc" : "asc";
+  updateSortButtonsUI();
+  recalcAll();
+}
+
+function toggleArrivalSort() {
+  setArrivalSort(arrivalSortOrder === "asc" ? "desc" : "asc");
+}
+
 function recalcAll() {
+  updateSortButtonsUI();
   const mData = state.months[state.activeMonth] || makeDefaultMonthData(state.activeMonth);
   const [yStr, mStr] = state.activeMonth.split("-");
   const year = parseInt(yStr, 10) || 2026;
@@ -1332,10 +1377,12 @@ function recalcAll() {
 
   let totWork = 0, totNight = 0, totSleep = 0, totHol = 0;
 
-  if (!mData.shifts.length) {
+  const orderedShifts = getOrderedShifts(mData);
+
+  if (!orderedShifts.length) {
     tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:16px;">За выбранный месяц смен пока нет.</td></tr>';
   } else {
-    mData.shifts.forEach((s, idx) => {
+    orderedShifts.forEach((s, idx) => {
       const nightH = calcNightHours(s.startMs, s.endMs);
       const holH = calcHolidayHours(s.startMs, s.endMs, holidaysMap);
       totWork += s.workH;
@@ -1346,8 +1393,8 @@ function recalcAll() {
       const rawKind = (s.kindLabel || "").toLowerCase();
       const isTrip = Boolean(s.groupId) || rawKind.includes("длинн") || rawKind.includes("поездк");
 
-      const prevS = idx > 0 ? mData.shifts[idx - 1] : null;
-      const nextS = idx < mData.shifts.length - 1 ? mData.shifts[idx + 1] : null;
+      const prevS = idx > 0 ? orderedShifts[idx - 1] : null;
+      const nextS = idx < orderedShifts.length - 1 ? orderedShifts[idx + 1] : null;
 
       let partRole = 0;
       if (isTrip) {
@@ -1539,7 +1586,7 @@ function exportCSV() {
   const rows = [
     ["#", "Тип", "Направление", "Явка", "Конец", "Раб_ч", "Ночные_ч", "Сон_ч", "Праздн_ч", "Примечание"]
   ];
-  mData.shifts.forEach((s, idx) => {
+  getOrderedShifts(mData).forEach((s, idx) => {
     const nightH = calcNightHours(s.startMs, s.endMs);
     const holH = calcHolidayHours(s.startMs, s.endMs, holidaysMap);
     rows.push([
