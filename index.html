@@ -511,7 +511,10 @@
           <div class="readonly-box" id="eeMonthNormDisplay">168.00 ч</div>
         </div>
         <div class="field">
-          <label>Индивидуальная норма часов (ч)</label>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <label style="margin:0;">Индивидуальная норма часов (ч) — при отпуске/больничном меньше нормы</label>
+            <button type="button" class="btn btn-outline top-param" style="padding:2px 8px;font-size:11px;" disabled onclick="resetPersonalNormToEe()">= Норма мес.</button>
+          </div>
           <input type="number" step="0.5" id="personalNorm" value="168.0" class="top-param" disabled onchange="saveMonthParamsAndRecalc()" />
         </div>
       </div>
@@ -914,6 +917,7 @@ function makeDefaultMonthData(ymStr) {
   return {
     oklad: 2430.00,
     personalNorm: eeNorm,
+    normManual: false,
     tuHours: 0,
     otRate: 1.5,
     taxFree: 700.00,
@@ -1060,6 +1064,11 @@ function renderMonthTabs() {
 
 function loadMonthToInputs() {
   const mData = state.months[state.activeMonth] || makeDefaultMonthData(state.activeMonth);
+  const [yS, mS] = state.activeMonth.split("-");
+  const eeNormNow = calcEstonianMonthNorm(parseInt(yS, 10) || 2026, (parseInt(mS, 10) || 11) - 1);
+  if (!mData.normManual) {
+    mData.personalNorm = eeNormNow;
+  }
   document.getElementById("oklad").value = mData.oklad;
   document.getElementById("personalNorm").value = mData.personalNorm;
   document.getElementById("tuHours").value = mData.tuHours;
@@ -1070,11 +1079,33 @@ function loadMonthToInputs() {
   document.getElementById("extraDed").value = mData.extraDed;
 }
 
+
+function resetPersonalNormToEe() {
+  const mData = state.months[state.activeMonth];
+  if (!mData) return;
+  const [yS, mS] = state.activeMonth.split("-");
+  const eeNorm = calcEstonianMonthNorm(parseInt(yS, 10) || 2026, (parseInt(mS, 10) || 11) - 1);
+  mData.personalNorm = eeNorm;
+  mData.normManual = false;
+  document.getElementById("personalNorm").value = eeNorm;
+  persistState();
+  recalcAll();
+}
+
 function saveMonthParamsAndRecalc() {
   const mData = state.months[state.activeMonth];
   if (!mData) return;
   mData.oklad = parseFloat(document.getElementById("oklad").value) || 0;
-  mData.personalNorm = parseFloat(document.getElementById("personalNorm").value) || 1;
+  const [sy, sm] = state.activeMonth.split("-");
+  const curEeNorm = calcEstonianMonthNorm(parseInt(sy, 10) || 2026, (parseInt(sm, 10) || 11) - 1);
+  const newPN = parseFloat(document.getElementById("personalNorm").value);
+  if (!isNaN(newPN) && newPN > 0) {
+    mData.personalNorm = newPN;
+    mData.normManual = Math.abs(newPN - curEeNorm) > 0.001;
+  } else {
+    mData.personalNorm = curEeNorm;
+    mData.normManual = false;
+  }
   mData.tuHours = parseFloat(document.getElementById("tuHours").value) || 0;
   mData.otRate = parseFloat(document.getElementById("otRate").value) || 1.5;
   mData.taxFree = parseFloat(document.getElementById("taxFree").value) || 0;
